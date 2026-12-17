@@ -1,5 +1,7 @@
 import { $, esc } from './utils.js';
 import { buatContainer } from './container.js';
+import { LocalStorageAdapter } from './LocalStorageAdapter.js';
+import { UserRepository } from '../features/auth/UserRepository.js';
 
 const KUNCI_USER = 'moneykos:user';
 const KUNCI_FLASH = 'moneykos:flash';
@@ -47,16 +49,16 @@ function sidebarHTML(halaman) {
         </div>`;
 }
 
-/**
- * Dipanggil sekali di tiap halaman (kecuali login).
- * - Jika belum login → arahkan ke login.html
- * - Menyisipkan sidebar ke <aside id="sidebar">
- * - Mengisi tanggal, nama user, tombol logout & reset
- * Mengembalikan { nama, prefix, svc } atau null jika belum login.
- */
+
 export function initLayout(halaman) {
     const nama = localStorage.getItem(KUNCI_USER);
-    if (!nama) {
+
+    // Buka tabel User (storage global, prefix 'moneykos:')
+    const userRepo = new UserRepository(new LocalStorageAdapter('moneykos:'));
+
+    // Belum login ATAU nama tidak terdaftar di tabel User -> tendang ke login
+    if (!nama || !userRepo.cariByNama(nama)) {
+        localStorage.removeItem(KUNCI_USER); 
         location.replace('login.html');
         return null;
     }
@@ -87,7 +89,7 @@ export function initLayout(halaman) {
             .forEach((k) => localStorage.removeItem(k));
 
         flash('Data direset');
-        location.href = location.pathname; // muat ulang tanpa ?edit=...
+        location.href = location.pathname; 
     };
 
     tampilkanFlash();
