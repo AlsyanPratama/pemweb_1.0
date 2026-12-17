@@ -4,24 +4,47 @@ import { LocalStorageAdapter } from '../../core/LocalStorageAdapter.js';
 import { UserRepository } from './UserRepository.js';
 import { UserService } from './UserService.js';
 
-// Sudah login? langsung ke dashboard.
 if (localStorage.getItem('moneykos:user')) location.replace('dashboard.html');
 
-// Storage GLOBAL (prefix 'moneykos:'), karena tabel User dipakai semua pengguna
 const userService = new UserService(new UserRepository(new LocalStorageAdapter('moneykos:')));
+let modeDaftar = false;
 
-$('#loginForm').addEventListener('submit', (e) => {
+// Pindah antara form masuk dan form daftar
+$('#tombolGanti').addEventListener('click', () => {
+    modeDaftar = !modeDaftar;
+    $('#grupNama').classList.toggle('hidden', !modeDaftar);
+    $('#namaUser').required = modeDaftar;
+    $('#tombolUtama').textContent = modeDaftar ? 'Daftar' : 'Masuk';
+    $('#tombolGanti').textContent = modeDaftar ? 'Sudah punya akun? Masuk' : 'Belum punya akun? Daftar';
+});
+
+$('#loginForm').addEventListener('submit', async (e) => {
     e.preventDefault();
 
-    try {
-        // Cari atau buat user, hasilnya objek User
-        const user = userService.masuk($('#namaUser').value);
+    // Kirim isian form ke PHP
+    const res = await fetch(modeDaftar ? '../api/daftar.php' : '../api/login.php', {
+        method: 'POST',
+        body: JSON.stringify({
+            nama: $('#namaUser').value,
+            email: $('#email').value,
+            password: $('#password').value,
+        }),
+    });
 
-        // Simpan nama dari DATABASE (bukan dari input) supaya penulisan huruf selalu konsisten
-        localStorage.setItem('moneykos:user', user.getNama());
-        flash(`Selamat datang, ${user.getNama()}!`);
-        location.href = 'dashboard.html';
-    } catch (err) {
-        toast(err.message, true); // nama kosong / lebih dari 20 karakter
+    if (!res.ok) {
+        toast(await res.text(), true);
+        return;
     }
+
+    if (modeDaftar) {
+        $('#tombolGanti').click();
+        toast('Daftar berhasil, silakan masuk');
+        return;
+    }
+
+    // Halaman lain masih membaca user dari localStorage
+    const user = userService.masuk((await res.json()).nama);
+    localStorage.setItem('moneykos:user', user.getNama());
+    flash(`Selamat datang, ${user.getNama()}!`);
+    location.href = 'dashboard.html';
 });

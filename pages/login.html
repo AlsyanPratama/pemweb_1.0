@@ -13,10 +13,20 @@
     <img class="logo" src="../img/brand/logo.svg" alt="MoneyKos">
     <h1>Money<span>Kos</span></h1>
     <p class="muted">Pengelola Keuangan Kos</p>
-    <label>Nama kamu</label>
-    <input id="namaUser" placeholder="mis. asd" required maxlength="20">
-    <button class="btn primary" type="submit">Masuk</button>
-    <p class="muted small">Data disimpan di browser perangkat ini saja.</p>
+
+    <!-- Hanya tampil saat daftar -->
+    <div id="grupNama" class="hidden">
+      <label>Nama kamu</label>
+      <input id="namaUser" maxlength="20">
+    </div>
+
+    <label>Gmail</label>
+    <input id="email" type="email" required>
+    <label>Password</label>
+    <input id="password" type="password" minlength="8" required>
+
+    <button id="tombolUtama" class="btn primary" type="submit">Masuk</button>
+    <button id="tombolGanti" class="btn ghost" type="button">Belum punya akun? Daftar</button>
   </form>
 </div>
 
