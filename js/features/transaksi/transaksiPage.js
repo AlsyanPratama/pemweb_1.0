@@ -85,13 +85,57 @@ function renderTabel() {
 }
 
 function pasangEvent(edit) {
-    // Ganti tipe → muat ulang pilihan kategori & kolom jenis
+    // Ganti tipe, muat ulang pilihan kategori
     $('#txTipe').addEventListener('change', (e) => isiForm(null, e.target.value));
 
     $('#btnBatal').addEventListener('click', () => (location.href = 'transaksi.html'));
 
     // Simpan transaksi
-        $('#tabel').addEventListener('click', async (e) => {
+    $('#fTx').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const d = Object.fromEntries(new FormData(e.target));
+
+        try {
+            if (edit) await kirimTransaksi('PUT', d, editId);
+            else await kirimTransaksi('POST', d);
+            await sinkronTransaksi(ctx.prefix);
+        } catch (err) {
+            toast(err.message, true);
+            return;
+        }
+
+        const peringatan = ctx.svc.pSvc.cekPeringatan();
+        const level = peringatan.getLevel();
+        const pesan =
+            level === LevelPeringatan.AMAN
+                ? edit ? 'Transaksi diubah' : 'Transaksi ditambahkan'
+                : peringatan.getPesan();
+        const jenisToast =
+            level === LevelPeringatan.MELEBIHI_BATAS
+                ? true
+                : level === LevelPeringatan.HAMPIR_HABIS ? 'warn' : false;
+
+        if (edit) {
+            flash(pesan, jenisToast);
+            location.href = 'transaksi.html';
+            return;
+        }
+
+        toast(pesan, jenisToast);
+        isiForm(null);
+        renderBanner();
+        renderTabel();
+    });
+
+    // Filter riwayat
+    $('#fFilter').addEventListener('submit', (e) => {
+        e.preventDefault();
+        filter = Object.fromEntries(new FormData(e.target));
+        renderTabel();
+    });
+
+    // Ubah dan hapus dari tabel
+    $('#tabel').addEventListener('click', async (e) => {
         const d = e.target.dataset;
 
         if (d.editTx) {
@@ -109,6 +153,7 @@ function pasangEvent(edit) {
         }
     });
 
+    // Ganti jenis pengeluaran
     $('#tabel').addEventListener('change', async (e) => {
         const id = +e.target.dataset.jenis;
         if (!id) return;
@@ -122,63 +167,4 @@ function pasangEvent(edit) {
         }
         renderTabel();
     });
-
-        const peringatan = pSvc.cekPeringatan();
-        const level = peringatan.getLevel();
-        const pesan =
-            level === LevelPeringatan.AMAN
-                ? edit
-                    ? 'Transaksi diubah'
-                    : 'Transaksi ditambahkan'
-                : peringatan.getPesan();
-        const jenisToast =
-            level === LevelPeringatan.MELEBIHI_BATAS
-                ? true
-                : level === LevelPeringatan.HAMPIR_HABIS
-                  ? 'warn'
-                  : false;
-
-        if (edit) {
-            flash(pesan, jenisToast);
-            location.href = 'transaksi.html';
-            return;
-        }
-
-        toast(pesan, jenisToast);
-        isiForm(null);
-        renderBanner();
-        renderTabel();
-    };
-
-    // Filter riwayat
-    $('#fFilter').addEventListener('submit', (e) => {
-        e.preventDefault();
-        filter = Object.fromEntries(new FormData(e.target));
-        renderTabel();
-    });
-
-    // Aksi di tabel: ubah, hapus, ganti jenis
-    $('#tabel').addEventListener('click', (e) => {
-        const d = e.target.dataset;
-
-        if (d.editTx) {
-            location.href = `transaksi.html?edit=${d.editTx}`;
-        } else if (d.delTx && confirm('Hapus transaksi ini?')) {
-            ctx.svc.tSvc.hapusTransaksi(+d.delTx);
-            renderBanner();
-            renderTabel();
-        }
-    });
-
-    $('#tabel').addEventListener('change', (e) => {
-        const id = e.target.dataset.jenis;
-        if (!id) return;
-
-        try {
-            ctx.svc.klasSvc.tentukanJenis(+id, e.target.value);
-        } catch (err) {
-            toast(err.message, true);
-        }
-        renderTabel();
-    });
-
+}
