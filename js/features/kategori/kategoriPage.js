@@ -1,11 +1,19 @@
 import { $, esc } from '../../core/utils.js';
 import { initLayout, toast, flash } from '../../core/layout.js';
-import { isiKategoriBawaan } from '../../core/container.js';
+import { KATEGORI_BAWAAN } from './kategoriBawaan.js';
+import { kirimKategori, sinkronKategori } from './kategoriApi.js';
 
 const ctx = initLayout('kategori');
 const editId = +new URLSearchParams(location.search).get('edit') || null;
 
 if (ctx) {
+    // Ambil data terbaru dari database sebelum ditampilkan
+    try {
+        await sinkronKategori(ctx.prefix);
+    } catch (err) {
+        toast(err.message, true);
+    }
+
     const edit = editId ? ctx.svc.kRepo.cariById(editId) : null;
     if (editId && !edit) location.replace('kategori.html');
     else {
@@ -49,20 +57,26 @@ function renderDaftar() {
 function pasangEvent(edit) {
     $('#btnBatal').addEventListener('click', () => (location.href = 'kategori.html'));
 
-    $('#btnSeed').addEventListener('click', () => {
-        isiKategoriBawaan(ctx.svc.kSvc);
-        toast('Kategori bawaan dipulihkan');
+    // Pulihkan kategori bawaan, yang sudah ada dilewati
+    $('#btnSeed').addEventListener('click', async () => {
+        for (const [nama, tipe] of KATEGORI_BAWAAN) {
+            try {
+                await kirimKategori('POST', { nama, tipe });
+            } catch (err) {}
+        }
+        await sinkronKategori(ctx.prefix);
         renderDaftar();
+        toast('Kategori bawaan dipulihkan');
     });
 
-    $('#fKat').addEventListener('submit', (e) => {
+    $('#fKat').addEventListener('submit', async (e) => {
         e.preventDefault();
         const d = Object.fromEntries(new FormData(e.target));
-        const { kSvc } = ctx.svc;
 
         try {
-            if (edit) kSvc.ubahKategori(editId, d);
-            else kSvc.tambahKategori(d.nama, d.tipe, d.deskripsi);
+            if (edit) await kirimKategori('PUT', d, editId);
+            else await kirimKategori('POST', d);
+            await sinkronKategori(ctx.prefix);
         } catch (err) {
             toast(err.message, true);
             return;
@@ -79,14 +93,19 @@ function pasangEvent(edit) {
         renderDaftar();
     });
 
-    $('#daftar').addEventListener('click', (e) => {
+    $('#daftar').addEventListener('click', async (e) => {
         const d = e.target.dataset;
 
         if (d.editKat) {
             location.href = `kategori.html?edit=${d.editKat}`;
         } else if (d.delKat && confirm('Hapus kategori ini?')) {
             try {
-                ctx.svc.kSvc.hapusKategori(+d.delKat);
+                // Transaksi masih di localStorage, jadi dicek di sini
+                if (ctx.svc.tRepo.cariByKategori(+d.delKat).length) {
+                    throw new Error('Kategori masih dipakai transaksi');
+                }
+                await kirimKategori('DELETE', null, +d.delKat);
+                await sinkronKategori(ctx.prefix);
             } catch (err) {
                 toast(err.message, true);
                 return;

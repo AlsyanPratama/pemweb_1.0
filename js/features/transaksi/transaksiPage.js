@@ -2,6 +2,9 @@ import { $, esc, hariIni, LevelPeringatan } from '../../core/utils.js';
 import { initLayout, toast, flash } from '../../core/layout.js';
 import { banner } from '../dashboard/banner.js';
 import { tabelTx } from './transaksiTabel.js';
+import { sinkronKategori } from '../kategori/kategoriApi.js';   
+import { kirimTransaksi, sinkronTransaksi } from './transaksiApi.js';
+
 
 const ctx = initLayout('transaksi');
 
@@ -10,6 +13,14 @@ const editId = +new URLSearchParams(location.search).get('edit') || null;
 let filter = {};
 
 if (ctx) {
+    // Ambil data terbaru dari database
+    try {
+        await sinkronKategori(ctx.prefix);
+        await sinkronTransaksi(ctx.prefix);
+    } catch (err) {
+        toast(err.message, true);
+    }
+
     const edit = editId ? ctx.svc.tRepo.cariById(editId) : null;
     if (editId && !edit) location.replace('transaksi.html');
     else {
@@ -20,6 +31,7 @@ if (ctx) {
         pasangEvent(edit);
     }
 }
+
 
 function opsi(list, terpilih) {
     return list
@@ -79,18 +91,37 @@ function pasangEvent(edit) {
     $('#btnBatal').addEventListener('click', () => (location.href = 'transaksi.html'));
 
     // Simpan transaksi
-    $('#fTx').addEventListener('submit', (e) => {
-        e.preventDefault();
-        const d = Object.fromEntries(new FormData(e.target));
-        const { tSvc, pSvc } = ctx.svc;
+        $('#tabel').addEventListener('click', async (e) => {
+        const d = e.target.dataset;
+
+        if (d.editTx) {
+            location.href = `transaksi.html?edit=${d.editTx}`;
+        } else if (d.delTx && confirm('Hapus transaksi ini?')) {
+            try {
+                await kirimTransaksi('DELETE', null, +d.delTx);
+                await sinkronTransaksi(ctx.prefix);
+            } catch (err) {
+                toast(err.message, true);
+                return;
+            }
+            renderBanner();
+            renderTabel();
+        }
+    });
+
+    $('#tabel').addEventListener('change', async (e) => {
+        const id = +e.target.dataset.jenis;
+        if (!id) return;
 
         try {
-            if (edit) tSvc.ubahTransaksi(editId, d);
-            else tSvc.tambahTransaksi(d);
+            const lama = ctx.svc.tRepo.cariById(id).toJSON();
+            await kirimTransaksi('PUT', { ...lama, jenis: e.target.value }, id);
+            await sinkronTransaksi(ctx.prefix);
         } catch (err) {
             toast(err.message, true);
-            return;
         }
+        renderTabel();
+    });
 
         const peringatan = pSvc.cekPeringatan();
         const level = peringatan.getLevel();
@@ -117,7 +148,7 @@ function pasangEvent(edit) {
         isiForm(null);
         renderBanner();
         renderTabel();
-    });
+    };
 
     // Filter riwayat
     $('#fFilter').addEventListener('submit', (e) => {
@@ -150,4 +181,4 @@ function pasangEvent(edit) {
         }
         renderTabel();
     });
-}
+
